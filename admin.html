@@ -35,6 +35,16 @@
     th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #7A6E60; padding: 8px 10px; background: #EDE8E0; white-space: nowrap; }
     td { padding: 8px 10px; border-top: 0.5px solid rgba(0,0,0,0.08); vertical-align: top; }
     tr.grp td { border-top: 2px solid #D4B89A; }
+    td.act { white-space: nowrap; }
+    td.act button { padding: 4px 8px; font-size: 12px; margin-right: 4px; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.35); display: flex; align-items: flex-start; justify-content: center; padding: 2rem 1rem; overflow-y: auto; z-index: 10; }
+    .modal-bg.hidden { display: none; }
+    .modal { background: #FAF7F2; border-radius: 12px; padding: 1.25rem; width: 100%; max-width: 520px; }
+    .modal h1 { margin-bottom: 0.75rem; }
+    .modal label { display: block; font-size: 12px; color: #7A6E60; margin-bottom: 3px; }
+    .modal .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .modal textarea { width: 100%; font-size: 14px; padding: 8px 12px; border-radius: 8px; border: 0.5px solid rgba(0,0,0,0.15); margin-bottom: 0.75rem; font-family: inherit; min-height: 50px; }
+    .modal .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 0.5rem; }
     .ok { color: #3B6D11; } .no { color: #A32D2D; } .mute { color: #aaa; }
   </style>
 </head>
@@ -68,9 +78,39 @@
     <div class="cards" id="cards"></div>
     <h2>Détail</h2>
     <div class="scroll"><table>
-      <thead><tr><th>Nom</th><th>Type</th><th>Répondant</th><th>Présence</th><th>Dès 10h</th><th>Midi</th><th>Menu midi</th><th>Menu soir</th><th>Allergies</th><th>Chanson</th><th>Message</th></tr></thead>
+      <thead><tr><th>Nom</th><th>Type</th><th>Répondant</th><th>Présence</th><th>Dès 10h</th><th>Midi</th><th>Menu midi</th><th>Menu soir</th><th>Allergies</th><th>Chanson</th><th>Message</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
+  </div>
+
+  <div class="modal-bg hidden" id="edit-box">
+    <div class="modal">
+      <h1>Modifier l'invité</h1>
+      <input type="hidden" id="ed-id">
+      <label>Nom</label><input id="ed-nom">
+      <label>Répondant (personne qui a rempli le formulaire)</label><input id="ed-repondant">
+      <div class="row2">
+        <div><label>Type</label><select id="ed-type"><option value="adulte">Adulte</option><option value="enfant">Enfant</option></select></div>
+        <div><label>Âge (enfant)</label><input id="ed-age"></div>
+      </div>
+      <div class="row2">
+        <div><label>Présence</label><select id="ed-presence"><option value="present">Présent</option><option value="absent">Absent</option></select></div>
+        <div><label>Dès 10h</label><select id="ed-matin"><option value="">–</option><option value="oui">Oui</option><option value="non">Non</option></select></div>
+      </div>
+      <div class="row2">
+        <div><label>Midi sur place</label><select id="ed-midi"><option value="">–</option><option value="oui">Oui</option><option value="non">Non</option></select></div>
+        <div><label>Menu midi</label><select id="ed-menu-midi"><option value="">–</option><option value="normal">Normal</option><option value="vegetarien">Végétarien</option></select></div>
+      </div>
+      <label>Menu soir</label><select id="ed-menu-soir"><option value="">–</option><option value="normal">Normal</option><option value="vegetarien">Végétarien</option></select>
+      <label>Allergies</label><textarea id="ed-allergies"></textarea>
+      <label>Chanson</label><input id="ed-chanson">
+      <label>Message</label><textarea id="ed-msg"></textarea>
+      <div class="err hidden" id="ed-err"></div>
+      <div class="btns">
+        <button class="ghost" onclick="closeEdit()">Annuler</button>
+        <button onclick="saveEdit()">Enregistrer</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -152,9 +192,44 @@ function render() {
     '<td>' + (e.presence === 'present' ? '<span class="ok">Présent</span>' : '<span class="no">Absent</span>') + '</td>' +
     '<td>' + yn(e.matin) + '</td><td>' + yn(e.midi) + '</td>' +
     '<td>' + menu(e.menu_midi) + '</td><td>' + menu(e.menu_soir) + '</td>' +
-    '<td>' + esc(e.allergies) + '</td><td>' + esc(e.chanson) + '</td><td>' + esc(e.msg) + '</td></tr>';
+    '<td>' + esc(e.allergies) + '</td><td>' + esc(e.chanson) + '</td><td>' + esc(e.msg) + '</td>' +
+    '<td class="act"><button class="ghost" title="Modifier" onclick="openEdit(' + e.id + ')">✏️</button><button class="ghost" title="Supprimer" onclick="delRow(' + e.id + ')">🗑️</button></td></tr>';
   }).join('')
-    : '<tr><td colspan="11" class="mute">Aucune réponse</td></tr>';
+    : '<tr><td colspan="12" class="mute">Aucune réponse</td></tr>';
+}
+const ED = { nom:'nom', repondant:'repondant', type:'type_invite', age:'age_enfant', presence:'presence', matin:'matin', midi:'midi', 'menu-midi':'menu_midi', 'menu-soir':'menu_soir', allergies:'allergies', chanson:'chanson', msg:'msg' };
+
+function openEdit(id) {
+  const e = DATA.find(x => x.id === id); if (!e) return;
+  $('ed-id').value = id;
+  for (const k in ED) $('ed-' + k).value = e[ED[k]] ?? '';
+  if (!$('ed-type').value) $('ed-type').value = 'adulte';
+  $('ed-err').classList.add('hidden');
+  $('edit-box').classList.remove('hidden');
+}
+function closeEdit() { $('edit-box').classList.add('hidden'); }
+
+async function saveEdit() {
+  const id = Number($('ed-id').value);
+  const upd = {};
+  for (const k in ED) { const v = $('ed-' + k).value.trim(); upd[ED[k]] = v === '' ? null : v; }
+  if (!upd.nom) { showEdErr('Le nom est obligatoire.'); return; }
+  if (upd.type_invite !== 'enfant') upd.age_enfant = null;
+  if (upd.midi !== 'oui') upd.menu_midi = null;
+  const { data, error } = await sb.from('RSVP').update(upd).eq('id', id).select();
+  if (error) { showEdErr('Erreur : ' + error.message); return; }
+  if (!data || !data.length) { showEdErr('Modification refusée par Supabase (règle UPDATE manquante).'); return; }
+  closeEdit(); load();
+}
+function showEdErr(t) { $('ed-err').textContent = t; $('ed-err').classList.remove('hidden'); }
+
+async function delRow(id) {
+  const e = DATA.find(x => x.id === id); if (!e) return;
+  if (!confirm('Supprimer définitivement « ' + e.nom + ' » ? Cette action est irréversible.')) return;
+  const { data, error } = await sb.from('RSVP').delete().eq('id', id).select();
+  const msg = error ? 'Erreur : ' + error.message : (!data || !data.length) ? 'Suppression refusée par Supabase (règle DELETE manquante).' : null;
+  if (msg) { $('app-err').textContent = msg; $('app-err').classList.remove('hidden'); return; }
+  load();
 }
 init();
 </script>
