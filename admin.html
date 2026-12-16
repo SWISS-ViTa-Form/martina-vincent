@@ -88,6 +88,7 @@
       <h1>Modifier l'invité</h1>
       <input type="hidden" id="ed-id">
       <label>Nom</label><input id="ed-nom">
+      <label>Famille</label><select id="ed-famille"></select>
       <label>Répondant (personne qui a rempli le formulaire)</label><input id="ed-repondant">
       <div class="row2">
         <div><label>Type</label><select id="ed-type"><option value="adulte">Adulte</option><option value="enfant">Enfant</option></select></div>
@@ -204,9 +205,16 @@ function openEdit(id) {
   $('ed-id').value = id;
   for (const k in ED) $('ed-' + k).value = e[ED[k]] ?? '';
   if (!$('ed-type').value) $('ed-type').value = 'adulte';
+  const own = grpKey(e), seen = new Set(), opts = [];
+  DATA.forEach(x => { const k = grpKey(x); if (seen.has(k)) return; seen.add(k);
+    const membres = DATA.filter(y => grpKey(y) === k).map(y => y.nom).join(', ');
+    opts.push('<option value="' + esc(k) + '">' + (k === own ? 'Famille actuelle : ' : 'Rattacher à : ') + esc(membres) + '</option>'); });
+  $('ed-famille').innerHTML = opts.join('');
+  $('ed-famille').value = own;
   $('ed-err').classList.add('hidden');
   $('edit-box').classList.remove('hidden');
 }
+function grpKey(e) { return e.created_at + '|' + (e.repondant || e.nom); }
 function closeEdit() { $('edit-box').classList.add('hidden'); }
 
 async function saveEdit() {
@@ -215,6 +223,12 @@ async function saveEdit() {
   for (const k in ED) { const v = $('ed-' + k).value.trim(); upd[ED[k]] = v === '' ? null : v; }
   if (!upd.nom) { showEdErr('Le nom est obligatoire.'); return; }
   if (upd.type_invite !== 'enfant') upd.age_enfant = null;
+  const cible = $('ed-famille').value, e = DATA.find(x => x.id === id);
+  if (e && cible !== grpKey(e)) {
+    const ref = DATA.find(x => grpKey(x) === cible);
+    upd.created_at = ref.created_at;
+    upd.repondant = ref.repondant || ref.nom;
+  }
   if (upd.midi !== 'oui') upd.menu_midi = null;
   const { data, error } = await sb.from('RSVP').update(upd).eq('id', id).select();
   if (error) { showEdErr('Erreur : ' + error.message); return; }
